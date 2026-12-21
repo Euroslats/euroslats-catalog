@@ -6494,7 +6494,13 @@ async function loadBridge(bridge){
   if (saved && saved.baseline instanceof Map){
     Shared.base = saved.base;
     Shared.baseline = saved.baseline;
-    Shared.dirty = localCatalogLoaded && (!Shared.base || catalogChanges(catalogSnapshot(), Shared.baseline).length > 0);
+    let dirty = !Shared.base;
+    if (!dirty && localCatalogLoaded){
+      dirty = catalogChanges(catalogSnapshot(), Shared.baseline).some(function(change){
+        return !(change.value === null && change.key.indexOf('p:') === 0 && Photos.items.length === 0);
+      });
+    }
+    Shared.dirty = localCatalogLoaded && dirty;
   }
   const disk = await scanJournal(bridge, Shared.journalCache);
   if (disk.base){
