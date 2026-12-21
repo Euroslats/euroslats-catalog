@@ -1427,10 +1427,15 @@ const GITHUB = {
   tokenKey: 'esl.gh.token.v1'
 };
 const githubMode = location.hostname === GITHUB.host;
+const githubPagesUrl = 'https://' + GITHUB.host + '/euroslats-catalog/';
 const pwaHost = githubMode || location.hostname === publishedHost || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const previewHost = siteMode && !pwaHost;
 if (location.hostname === '2m6xs.qoder.website'){
   location.replace(publishedOrigin + '/');
+  return;
+}
+if (location.hostname === publishedHost){
+  location.replace(githubPagesUrl);
   return;
 }
 if (previewHost && ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone)){
@@ -6080,11 +6085,15 @@ function githubBridge(){
   const headCache = new Map();
 
   async function listDir(dir){
-    const response = await ghApi(repoPath + '/contents/' + dir + ref);
-    const items = await response.json();
-    if (!Array.isArray(items)) return [];
-    return items.filter(function(item){ return item && item.type === 'file'; })
-      .map(function(item){ return { name: String(item.name), size: Number(item.size) || 0, sha: String(item.sha || '') }; });
+    const response = await ghApi(repoPath + '/git/trees/' + encodeURIComponent(GITHUB.branch) + '?recursive=1');
+    const data = await response.json();
+    const tree = data && Array.isArray(data.tree) ? data.tree : [];
+    const prefix = dir + '/';
+    return tree
+      .filter(function(item){ return item && item.type === 'blob' && String(item.path).startsWith(prefix); })
+      .map(function(item){
+        return { name: String(item.path).slice(prefix.length), size: Number(item.size) || 0, sha: String(item.sha || '') };
+      });
   }
 
   async function listFiles(){
