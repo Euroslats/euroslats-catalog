@@ -5136,7 +5136,7 @@ function renderSalesAnalytics(){
    ===================================================================== */
 async function updateStorageInfo(){
   if (siteMode){
-    const text = 'Фото: облачное хранилище · ' + Photos.items.length + ' шт · ' + bytes(Photos.totalBytes());
+    const text = (githubMode ? 'Фото: хранилище GitHub' : 'Фото: облачное хранилище') + ' · ' + Photos.items.length + ' шт · ' + bytes(Photos.totalBytes());
     $('#storageInfo').textContent = text;
     const pm = $('#pmStorage');
     if (pm) pm.textContent = text;
@@ -5169,7 +5169,7 @@ function updateDataInfo(){
     el.textContent = 'база: ревизия ' + state.dataRev + (state.dataSavedAt ? ' · ' + fmtDateTime(state.dataSavedAt) : '');
     el.title = state.dataSavedAt ? 'Снимок базы от ' + state.dataSavedAt : 'Ревизия базы ' + state.dataRev;
   } else {
-    el.textContent = siteMode ? 'база: загрузка из облака' : 'база: локальная копия';
+    el.textContent = siteMode ? (githubMode ? 'база: GitHub' : 'база: загрузка из облака') : 'база: локальная копия';
     el.removeAttribute('title');
   }
 }
@@ -5379,7 +5379,8 @@ function renderNetModal(){
     $('#netReloadBtn').textContent = 'Обновить из облака';
     const place = githubMode ? 'в приватный репозиторий GitHub' : 'в облако';
     const newer = githubMode ? 'В репозитории GitHub есть более новая версия.' : 'В облаке есть более новая версия.';
-    $('#netState').innerHTML = '<b>Автосохранение включено.</b><br>Товары, продажи и фотографии автоматически записываются ' + place + '.<br>' +
+    $('#netState').innerHTML = (githubMode && !ghToken() ? '<b>Нужен ключ доступа GitHub.</b> Вставьте ключ в баннере сверху страницы — после этого база загрузится.<br>' : '') +
+      '<b>Автосохранение включено.</b><br>Товары, продажи и фотографии автоматически записываются ' + place + '.<br>' +
       'Ревизия ' + esc(Shared.rev || '—') + ' · ' + esc(state.rows.length) + ' позиций · ' + esc(Photos.items.length) + ' фото' +
       (Shared.lastSaved ? '<br>Последнее сохранение: ' + esc(fmtDateTime(Shared.lastSaved)) : '') +
       (Shared.dirty ? '<br>Есть несохранённые изменения.' : '') +
@@ -7084,7 +7085,7 @@ async function boot(){
   } else loadRows();
   if (!localBridge()) await maybeEmbedded();
   await sharedRestore();
-  if (githubMode && !ghToken()) showGithubRequired();
+  if (githubMode && !ghToken()) showAuthRequired();
   bindEvents();
   syncMobileLayout();
   renderAll();
