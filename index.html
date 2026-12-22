@@ -762,7 +762,7 @@ html[data-catalog-mode="site"] #saveState[data-click="1"] { pointer-events:none;
   <div class="banner" id="ghBanner" hidden role="status">
     <span class="vic" aria-hidden="true">🔑</span>
     <div><b id="ghTitle">Нужен ключ доступа GitHub.</b><br>
-      <span id="ghText">Каталог хранит данные в вашем приватном репозитории GitHub. Вставьте ключ доступа — он сохранится только в этом браузере.</span>
+      <span id="ghText">Каталог открыт для просмотра всем. Чтобы вносить изменения, вставьте ключ доступа GitHub — он сохранится только в этом браузере.</span>
       <details>
         <summary>Как получить ключ (1 минута)</summary>
         <ol>
@@ -1421,6 +1421,7 @@ const GITHUB = {
   host: 'mazdak84.github.io',
   owner: 'Mazdak84',
   repo: 'euroslats-catalog-data',
+  pages: 'https://mazdak84.github.io/euroslats-catalog-data/',
   branch: 'main',
   dir: 'db',
   heads: 'heads',
@@ -5313,6 +5314,7 @@ function updateSaveButton(){
     else if (Shared.conflict || Shared.forks){ text = 'обновить базу'; cls = 'err'; title = 'Открыть облачную базу и выбрать: сохранить мои правки или обновить из облака'; }
     else if (previewHost){ text = 'только этот браузер'; cls = 'warn'; title = 'Технический предпросмотр не сохраняет изменения в облако'; }
     else if (Shared.dirty){ text = 'автосохранение…'; cls = 'dirty'; title = 'Изменения будут записаны автоматически'; }
+    else if (githubMode && !ghToken()){ text = 'только просмотр'; cls = ''; title = 'Каталог открыт для просмотра. Чтобы вносить изменения, вставьте ключ доступа GitHub'; }
     else { text = githubMode ? 'сохранено в GitHub' : 'сохранено в облаке'; cls = 'ok'; title = githubMode ? 'Все изменения сохранены в репозитории GitHub' : 'Все изменения сохранены в общей облачной базе'; }
     el.className = 'savestate' + (cls ? ' ' + cls : '');
     el.dataset.click = Shared.conflict || Shared.forks ? '1' : '0';
@@ -5355,7 +5357,7 @@ function updateSyncInfo(){
       authRequired ? (githubMode ? 'нужен ключ GitHub' : 'нужен вход в Qoder') :
       previewHost ? 'предпросмотр: только браузер' :
       warn ? (githubMode ? 'база GitHub: нужна проверка' : 'облачная база: нужна проверка') :
-      (githubMode ? 'база GitHub' : 'облачная база') + (Shared.rev ? ' · ревизия ' + Shared.rev : '');
+      (githubMode ? (ghToken() ? 'база GitHub' : 'база GitHub · только просмотр') : 'облачная база') + (Shared.rev ? ' · ревизия ' + Shared.rev : '');
     el.title = githubMode ? 'Общая база в репозитории GitHub и резервные копии' : 'Общая облачная база и резервные копии';
     updateSaveButton();
     return;
@@ -5383,9 +5385,9 @@ function renderNetModal(){
     $('#netReloadBtn').disabled = busy || !Shared.handle;
     $('#netSaveBtn').textContent = 'Сохранить мои правки';
     $('#netReloadBtn').textContent = 'Обновить из облака';
-    const place = githubMode ? 'в приватный репозиторий GitHub' : 'в облако';
+    const place = githubMode ? 'в репозиторий GitHub' : 'в облако';
     const newer = githubMode ? 'В репозитории GitHub есть более новая версия.' : 'В облаке есть более новая версия.';
-    $('#netState').innerHTML = (githubMode && !ghToken() ? '<b>Нужен ключ доступа GitHub.</b> Вставьте ключ в баннере сверху страницы — после этого база загрузится.<br>' : '') +
+    $('#netState').innerHTML = (githubMode && !ghToken() ? '<b>Режим просмотра.</b> Каталог открывается без ключа; чтобы вносить изменения, вставьте ключ доступа GitHub в баннере сверху.<br>' : '') +
       '<b>Автосохранение включено.</b><br>Товары, продажи и фотографии автоматически записываются ' + place + '.<br>' +
       'Ревизия ' + esc(Shared.rev || '—') + ' · ' + esc(state.rows.length) + ' позиций · ' + esc(Photos.items.length) + ' фото' +
       (Shared.lastSaved ? '<br>Последнее сохранение: ' + esc(fmtDateTime(Shared.lastSaved)) : '') +
@@ -5455,6 +5457,7 @@ function updateShared(){
 async function sharedSave(opts){
   opts = opts || {};
   if (!folderConnected() || Shared.loading) return false;
+  if (githubMode && authRequired) return false;
   if (previewHost){
     Shared.dirty = true;
     updateShared();
@@ -5474,9 +5477,10 @@ async function sharedSave(opts){
     return await saveJournal(opts);
   } catch(e){
     if (siteMode && e.status === 401){
+      const already = authRequired;
       showAuthRequired();
       updateShared();
-      toast(githubMode ? 'Нужен действующий ключ доступа GitHub, чтобы сохранить изменения.' : 'Войдите в Qoder, чтобы сохранить изменения.', 'warn', 9000);
+      if (!already) toast(githubMode ? 'Чтобы сохранить изменения, вставьте ключ доступа GitHub в баннере сверху.' : 'Войдите в Qoder, чтобы сохранить изменения.', 'warn', 9000);
       return false;
     }
     toast('Не удалось сохранить изменения: ' + e.message, 'err', 9000);
@@ -5702,7 +5706,7 @@ let lastGithubRefresh = 0;
 async function sharedRefresh(){
   if (!Shared.handle || !Shared.handle.bridge || Shared.loading || Shared.saving || Shared.dirty ||
       Shared.conflict || Shared.needPerm || document.hidden || document.querySelector('.overlay:not([hidden])')) return;
-  if (githubMode && Date.now() - lastGithubRefresh < 60000) return;
+  if (githubMode && Date.now() - lastGithubRefresh < (ghToken() ? 60000 : 300000)) return;
   lastGithubRefresh = Date.now();
   Shared.loading = true;
   updateShared();
@@ -6111,7 +6115,6 @@ function setLoadProgress(text){
 }
 
 function githubBridge(){
-  if (!ghToken()) return null;
   const repoPath = '/repos/' + GITHUB.owner + '/' + GITHUB.repo;
   const ref = '?ref=' + encodeURIComponent(GITHUB.branch);
   const headCache = new Map();
@@ -6172,7 +6175,25 @@ function githubBridge(){
     return files;
   }
 
+  async function fetchPages(path){
+    const url = GITHUB.pages + path.split('/').map(encodeURIComponent).join('/');
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(function(){ controller.abort(); }, 45000) : null;
+    try {
+      const response = await fetch(url, { signal: controller ? controller.signal : undefined });
+      if (!response.ok) return null;
+      const buffer = await response.arrayBuffer();
+      return buffer.byteLength ? buffer : null;
+    } catch(error){
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function fetchRaw(path, timeoutMs){
+    const fromPages = await fetchPages(path);
+    if (fromPages) return fromPages;
     const url = repoPath + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + ref;
     let lastError = null;
     for (let attempt = 0; attempt < 4; attempt++){
@@ -6269,6 +6290,11 @@ function githubBridge(){
   }
 
   async function putFile(path, bytes, message){
+    if (!ghToken()){
+      const failure = new Error('Чтобы сохранить изменения, вставьте ключ доступа GitHub');
+      failure.status = 401;
+      throw failure;
+    }
     const response = await ghApi(repoPath + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -6356,7 +6382,7 @@ function showGithubRequired(message){
   const banner = $('#ghBanner');
   if (!banner) return;
   const text = $('#ghText');
-  if (text) text.textContent = message || 'Каталог хранит данные в вашем приватном репозитории GitHub. Вставьте ключ доступа — он сохранится только в этом браузере.';
+  if (text) text.textContent = message || 'Каталог открыт для просмотра всем. Чтобы вносить изменения, вставьте ключ доступа GitHub — он сохранится только в этом браузере.';
   banner.hidden = false;
 }
 
@@ -7201,7 +7227,6 @@ async function boot(){
   } else loadRows();
   if (!localBridge()) await maybeEmbedded();
   await sharedRestore();
-  if (githubMode && !ghToken()) showAuthRequired();
   bindEvents();
   syncMobileLayout();
   renderAll();
